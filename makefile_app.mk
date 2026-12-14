@@ -82,26 +82,38 @@ SRCS += $(APP_SRCS_PATH)app.c
 INCLUDES += -I$(API_PATH) -I$(APP_SRCS_PATH)include -I$(UTIL_PATH)
 
 # Objects list
-OBJS_ = $(SRCS:.c=.o) $(ASM_SRCS:.s=.o)
-OBJS = $(addprefix $(BUILDPREFIX_APP), $(OBJS_))
+# Object (and dependency) file of a source, always inside BUILDPREFIX_APP.
+# Sources from an external folder (app_extra_folder) are reached through ../ and, by just prefixing the source path,
+# the objects would go outside of BUILDPREFIX_APP (and be shared between different app_config). So ../ is replaced
+# by _up/ in the object path.
+obj_path = $(BUILDPREFIX_APP)$(subst ../,_up/,$(basename $(1)))
+
+OBJS = $(foreach s,$(SRCS) $(ASM_SRCS),$(call obj_path,$(s)).o)
 
 # Dependent list
-DEPS_ = $(SRCS:.c=.d)
-DEPS = $(addprefix $(BUILDPREFIX_APP), $(DEPS_))
+DEPS = $(foreach s,$(SRCS),$(call obj_path,$(s)).d)
 
 
 # Files to be cleaned
 CLEAN := $(OBJS) $(APP_ELF) $(APP_HEX) $(DEPS)
 
-$(BUILDPREFIX_APP)%.o : %.c $(APP_SRCS_PATH)makefile $(APP_CONFIG) $(BOARD_CONFIG) $(MCU_CONFIG)
-	$(DD)$(MKDIR) $(@D)
-	@echo "$(COLOR_CC)CC$(COLOR_END) $<"
-	$(D)$(CC) $(INCLUDES) $(CFLAGS) -MMD -MP -c $< -o $@
+# One rule per source: the object path does not match the source path anymore (no pattern rule possible)
+define compile_c
+$(call obj_path,$(1)).o: $(1) $(APP_SRCS_PATH)makefile $(APP_CONFIG) $(BOARD_CONFIG) $(MCU_CONFIG)
+	$$(DD)$$(MKDIR) $$(@D)
+	@echo "$$(COLOR_CC)CC$$(COLOR_END) $$<"
+	$$(D)$$(CC) $$(INCLUDES) $$(CFLAGS) -MMD -MP -c $$< -o $$@
+endef
 
-$(BUILDPREFIX_APP)%.o : %.s
-	$(DD)$(MKDIR) $(@D)
-	@echo "$(COLOR_CC)CC$(COLOR_END) $<"
-	$(D)$(CC) $(INCLUDES) $(CFLAGS) -c $< -o $@
+define compile_s
+$(call obj_path,$(1)).o: $(1)
+	$$(DD)$$(MKDIR) $$(@D)
+	@echo "$$(COLOR_CC)CC$$(COLOR_END) $$<"
+	$$(D)$$(CC) $$(INCLUDES) $$(CFLAGS) -c $$< -o $$@
+endef
+
+$(foreach s,$(sort $(SRCS)),$(eval $(call compile_c,$(s))))
+$(foreach s,$(sort $(ASM_SRCS)),$(eval $(call compile_s,$(s))))
 
 
 $(APP_ELF): $(OBJS) $(LIBS)
