@@ -81,6 +81,11 @@ include $(MCU_PATH)common/makefile
 SRCS += $(APP_SRCS_PATH)app.c
 INCLUDES += -I$(API_PATH) -I$(APP_SRCS_PATH)include -I$(UTIL_PATH)
 
+# Sources an app wants to drop from the list built up by the SDK makefiles (util, libraries, ...).
+# It is applied here, after all of them have added their sources, so that it cannot be undone by a
+# later include (e.g. util/makefile is included again after the app makefile).
+SRCS := $(filter-out $(SRCS_EXCLUDE),$(SRCS))
+
 # Objects list
 # Object (and dependency) file of a source, always inside BUILDPREFIX_APP.
 # Sources from an external folder (app_extra_folder) are reached through ../ and, by just prefixing the source path,
